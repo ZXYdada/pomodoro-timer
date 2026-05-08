@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: #1a1a2e;
+    user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    background: #16213e;
+    padding: 48px 40px;
+    border-radius: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    width: 380px;
+  }
+
+  .title {
+    color: #e94560;
+    font-size: 14px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .mode-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 32px;
+    background: #0f3460;
+    border-radius: 12px;
+    padding: 4px;
+  }
+
+  .mode-tab {
+    flex: 1;
+    padding: 10px 8px;
+    border: none;
+    background: transparent;
+    color: #a0a0b8;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.3s;
+  }
+
+  .mode-tab.active {
+    background: #e94560;
+    color: #fff;
+  }
+
+  .timer-ring {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    margin: 0 auto 32px;
+  }
+
+  .timer-ring svg {
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: #0f3460;
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: #e94560;
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s linear;
+  }
+
+  .time-display {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 56px;
+    font-weight: 300;
+    color: #fff;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  }
+
+  .session-count {
+    color: #a0a0b8;
+    font-size: 13px;
+    margin-bottom: 24px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  .btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-start {
+    background: #e94560;
+    color: #fff;
+    width: 140px;
+    border-radius: 28px;
+    font-size: 16px;
+    letter-spacing: 2px;
+  }
+
+  .btn-start:hover { background: #d63850; }
+  .btn-start:active { transform: scale(0.96); }
+
+  .btn-secondary {
+    background: #0f3460;
+    color: #a0a0b8;
+  }
+
+  .btn-secondary:hover { background: #1a4278; }
+  .btn-secondary:active { transform: scale(0.96); }
+
+  .paused .ring-progress {
+    stroke: #f0c040;
+  }
+
+  .paused .time-display {
+    color: #f0c040;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="title">Pomodoro</div>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="work">🍅 工作</button>
+    <button class="mode-tab" data-mode="shortBreak">☕ 短休</button>
+    <button class="mode-tab" data-mode="longBreak">🌿 长休</button>
+  </div>
+
+  <div class="timer-ring">
+    <svg width="240" height="240" viewBox="0 0 240 240">
+      <circle class="ring-bg" cx="120" cy="120" r="110"/>
+      <circle class="ring-progress" cx="120" cy="120" r="110"
+              stroke-dasharray="691.15" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display">25:00</div>
+  </div>
+
+  <div class="session-count">第 1 个番茄</div>
+
+  <div class="controls">
+    <button class="btn btn-secondary" id="resetBtn" title="重置">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+    </button>
+    <button class="btn btn-start" id="startBtn">开始</button>
+    <button class="btn btn-secondary" id="skipBtn" title="跳过">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5,4 15,12 5,20"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+    </button>
+  </div>
+</div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 110; // ≈ 691.15
+
+const MODES = {
+  work:       { label: '🍅 工作', duration: 25 * 60, next: 'shortBreak' },
+  shortBreak: { label: '☕ 短休', duration:  5 * 60, next: 'work' },
+  longBreak:  { label: '🌿 长休', duration: 15 * 60, next: 'work' },
+};
+
+let currentMode = 'work';
+let timeLeft = MODES.work.duration;
+let totalDuration = MODES.work.duration;
+let timerId = null;
+let running = false;
+let pomodoroCount = 1;
+
+const container   = document.querySelector('.container');
+const ringProgress = document.querySelector('.ring-progress');
+const timeDisplay  = document.querySelector('.time-display');
+const sessionCount = document.querySelector('.session-count');
+const startBtn     = document.getElementById('startBtn');
+const resetBtn     = document.getElementById('resetBtn');
+const skipBtn      = document.getElementById('skipBtn');
+const modeTabs     = document.querySelectorAll('.mode-tab');
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function updateRing() {
+  const offset = CIRCUMFERENCE * (1 - timeLeft / totalDuration);
+  ringProgress.setAttribute('stroke-dashoffset', offset);
+}
+
+function updateDisplay() {
+  timeDisplay.textContent = formatTime(timeLeft);
+  updateRing();
+}
+
+function switchMode(mode) {
+  currentMode = mode;
+  timeLeft = MODES[mode].duration;
+  totalDuration = MODES[mode].duration;
+  stopTimer();
+  updateDisplay();
+  container.classList.remove('paused');
+
+  modeTabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+}
+
+function stopTimer() {
+  if (timerId) { clearInterval(timerId); timerId = null; }
+  running = false;
+  startBtn.textContent = '开始';
+}
+
+function startTimer() {
+  if (timerId) return;
+  running = true;
+  container.classList.remove('paused');
+  startBtn.textContent = '暂停';
+
+  timerId = setInterval(() => {
+    timeLeft--;
+    updateDisplay();
+
+    if (timeLeft <= 0) {
+      clearInterval(timerId);
+      timerId = null;
+      running = false;
+      startBtn.textContent = '开始';
+
+      if (currentMode === 'work') {
+        pomodoroCount++;
+        sessionCount.textContent = `第 ${pomodoroCount} 个番茄`;
+        // After 4 work sessions, go to long break
+        const next = pomodoroCount % 4 === 0 ? 'longBreak' : 'shortBreak';
+        switchMode(next);
+      } else {
+        switchMode('work');
+      }
+
+      // Brief notification flash
+      timeDisplay.style.color = '#e94560';
+      setTimeout(() => { timeDisplay.style.color = ''; }, 300);
+    }
+  }, 1000);
+}
+
+function pauseTimer() {
+  if (timerId) {
+    clearInterval(timerId);
+    timerId = null;
+    running = false;
+    container.classList.add('paused');
+    startBtn.textContent = '继续';
+  }
+}
+
+function toggleTimer() {
+  if (running) {
+    pauseTimer();
+  } else {
+    startTimer();
+  }
+}
+
+function resetTimer() {
+  stopTimer();
+  timeLeft = MODES[currentMode].duration;
+  totalDuration = MODES[currentMode].duration;
+  container.classList.remove('paused');
+  updateDisplay();
+}
+
+function skipToNext() {
+  stopTimer();
+  container.classList.remove('paused');
+
+  if (currentMode === 'work') {
+    pomodoroCount++;
+    sessionCount.textContent = `第 ${pomodoroCount} 个番茄`;
+    const next = pomodoroCount % 4 === 0 ? 'longBreak' : 'shortBreak';
+    switchMode(next);
+  } else {
+    switchMode('work');
+  }
+}
+
+startBtn.addEventListener('click', toggleTimer);
+resetBtn.addEventListener('click', resetTimer);
+skipBtn.addEventListener('click', skipToNext);
+
+modeTabs.forEach(tab => {
+  tab.addEventListener('click', () => switchMode(tab.dataset.mode));
+});
+
+// Initialize
+updateDisplay();
+</script>
+
+</body>
+</html>
